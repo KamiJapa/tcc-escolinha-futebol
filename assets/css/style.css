@@ -118,11 +118,11 @@ button { cursor: pointer; }
 .fechar-modal { width: 36px; height: 36px; padding: 0; font-size: 1.6rem; line-height: 1; }
 .modal-cadastro iframe { width: 100%; flex: 1; border: 0; background: var(--canvas); }
 
-/* Listagens de tela cheia e formulários em mini janela. */
-.pagina-alunos { height: 100vh; overflow: hidden; }
-.pagina-alunos .estrutura-sistema { height: calc(100vh - 72px); min-height: 0; overflow: hidden; padding-top: 14px; padding-bottom: 14px; }
+/* A lista de alunos acompanha a altura do conteúdo e usa a rolagem da página. */
+.pagina-alunos { min-height: 100vh; }
+.pagina-alunos .estrutura-sistema { min-height: calc(100vh - 72px); padding-top: 14px; padding-bottom: 14px; }
 .pagina-alunos .menu-lateral { align-self: start; }
-.pagina-alunos .conteudo-sistema { display: flex; min-height: 0; flex-direction: column; overflow: hidden; padding: 4px 0 0; }
+.pagina-alunos .conteudo-sistema { display: flex; min-width: 0; flex-direction: column; padding: 4px 0 0; }
 .pagina-alunos .conteudo-sistema > h1 { flex: 0 0 auto; margin-bottom: 10px; }
 .alunos-acoes { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; padding: 14px 18px; }
 .alunos-acoes h2, .barra-recursos h2 { margin: 0; color: #e6e6e6; font-size: 1.05rem; }
@@ -130,9 +130,11 @@ button { cursor: pointer; }
 .alunos-botoes, .botoes-recursos { display: flex; flex-wrap: wrap; gap: 10px; }
 .alunos-botoes .acao-rapida, .botoes-recursos .acao-rapida { min-height: 48px; padding: 7px 12px; }
 .alunos-botoes .acao-rapida span, .botoes-recursos .acao-rapida span { width: 32px; height: 32px; flex-basis: 32px; }
-.pagina-alunos .lista-alunos { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; margin: 0; padding: 10px; }
+.pagina-alunos .lista-alunos { margin: 0; padding: 10px; }
 .tabela-alunos { min-height: 0; flex: 1; overflow: auto; }
+.pagina-alunos .tabela-alunos { min-width: 0; flex: none; overflow-x: auto; }
 .tabela-alunos thead { position: sticky; top: 0; z-index: 1; }
+.ajuda-camisa { display: block; margin-top: 6px; color: var(--muted); font-size: .76rem; font-weight: 400; }
 .acao-tabela { margin-right: 8px; padding: 5px 9px; color: #86efac; background: rgb(16 185 129 / 9%); border: 1px solid rgb(52 211 153 / 22%); border-radius: 7px; font-size: .82rem; font-weight: 700; }
 .acao-tabela:hover { background: rgb(16 185 129 / 17%); }
 .pagina-recursos { height: 100vh; overflow: hidden; }

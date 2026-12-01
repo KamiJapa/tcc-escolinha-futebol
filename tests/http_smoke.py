@@ -162,8 +162,14 @@ new_student = {'action': 'create', 'nome': 'QA Camisa', 'data_nascimento': f'{da
                'numero_camisa': 98}
 code, body = admin.post('alunos.php', new_student)
 ok('Aluno cadastrado' in body, 'Aluno com camisa e observações vazias gravado')
-code, body = admin.post('alunos.php', dict(new_student, nome='QA Duplicata'))
+code, body = admin.req('alunos.php?mini=1')
+ok(bool(re.search(r'<option value="98" disabled[^>]*>🔒 98 — Camisa indisponível</option>', body)), 'Camisa ocupada aparece bloqueada na seleção')
+code, body = admin.post('alunos.php?mini=1', dict(new_student, nome='QA Duplicata', posicao='Goleiro',
+                    observacoes_medicas='Alergia para conferir', email_acesso='qa.dup@example.test', senha_acesso='123456'))
 ok('já está com outro aluno ativo' in body, 'Cadastro rejeita camisa ativa duplicada')
+ok('value="QA Duplicata"' in body and 'value="Goleiro"' in body and 'Alergia para conferir' in body
+   and 'value="qa.dup@example.test"' in body and 'let turmaAnterior = \'2\'' in body
+   and bool(re.search(r'<option value="" selected>Sem número</option>', body)), 'Erro de camisa mantém cadastro e limpa apenas a seleção')
 code, body = admin.post('alunos.php', dict(new_student, nome='QA Sem Camisa', numero_camisa=''))
 ok('Aluno cadastrado' in body, 'Cadastro aceita camisa vazia')
 

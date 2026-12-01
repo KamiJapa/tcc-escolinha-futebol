@@ -331,6 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         go('alunos.php' . ($id ? '?editar=' . $id : ''));
     }
 
+    $formId = $id;
     try {
         $db->beginTransaction();
         if (!in_array($action, ['create', 'update'], true)) {
@@ -410,12 +411,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (InvalidArgumentException $e) {
         if ($db->inTransaction()) $db->rollBack();
         flash('error', $e->getMessage());
-        go('alunos.php' . ($id ? '?editar=' . $id : ''));
+        go('alunos.php' . ($formId ? '?editar=' . $formId : ''));
     } catch (PDOException $e) {
         if ($db->inTransaction()) $db->rollBack();
-        flash('error', isDuplicateShirt($e) ? 'Esse número já está com outro aluno ativo nesta escolinha.'
-            : 'Não foi possível salvar os dados ou o acesso. Verifique os campos e se o e-mail já está em uso.');
-        go('alunos.php' . ($id ? '?editar=' . $id : ''));
+        if (isDuplicateShirt($e)) {
+            // Reexibe o formulário preenchido; nunca guarda a senha em sessão.
+            $_SESSION['aluno_form_draft'] = [
+                'id' => $formId,
+                'fields' => array_intersect_key($_POST, array_flip([
+                    'nome', 'data_nascimento', 'cod_responsavel', 'posicao', 'status',
+                    'cod_turma', 'observacoes_medicas', 'email_acesso',
+                ])),
+            ];
+            flash('error', 'Esse número já está com outro aluno ativo nesta escolinha. Camisa indisponível: escolha outro número. Os demais dados foram mantidos; se informou uma senha, digite-a novamente.');
+        } else {
+            flash('error', 'Não foi possível salvar os dados ou o acesso. Verifique os campos e se o e-mail já está em uso.');
+        }
+        go('alunos.php' . ($formId ? '?editar=' . $formId : ''));
     }
     voltarAposSalvarCadastro('alunos.php');
 }
@@ -446,8 +458,18 @@ $lista = $db->prepare("SELECT a.*, r.NOME AS RESPONSAVEL, GROUP_CONCAT(t.NOME OR
 $lista->execute([$escolinha]);
 $lista = $lista->fetchAll();
 
+$camisasOcupadas = $db->prepare("SELECT COD_ALUNO, NUMERO_CAMISA FROM TB_ALUNO WHERE COD_ESCOLINHA = ? AND STATUS = 'ATIVO' AND NUMERO_CAMISA IS NOT NULL");
+$camisasOcupadas->execute([$escolinha]);
+$camisasOcupadas = array_column($camisasOcupadas->fetchAll(), 'COD_ALUNO', 'NUMERO_CAMISA');
+$rascunho = $_SESSION['aluno_form_draft'] ?? null;
+unset($_SESSION['aluno_form_draft']);
+if (!is_array($rascunho) || ($rascunho['id'] ?? -1) !== (int) ($edit['COD_ALUNO'] ?? 0)) {
+    $rascunho = null;
+}
+$rascunho = $rascunho['fields'] ?? [];
+
 pageStart('Alunos');
-$value = function ($field, $default = '') use ($edit) { return e($edit[$field] ?? $default); };
+$value = function ($field, $default = '') use ($edit, $rascunho) { return e($rascunho[strtolower($field)] ?? $edit[$field] ?? $default); };
 ?>
 <?php if (isset($_GET['mini']) || $edit): ?>
 <section>
@@ -472,14 +494,25 @@ $value = function ($field, $default = '') use ($edit) { return e($edit[$field] ?
         <label>Nome completo<input required name="nome" value="<?= $value('NOME') ?>"></label>
         <label>Data de nascimento<input required type="date" name="data_nascimento" id="nascimentoAluno" max="<?= e(date('Y-m-d')) ?>" value="<?= $value('DATA_NASCIMENTO') ?>" aria-describedby="categoriaAluno"></label>
         <p id="categoriaAluno" aria-live="polite"></p>
-        <label>Responsável<select required name="cod_responsavel"><option value="">Selecione</option><?php foreach ($responsaveis as $r): ?><option value="<?= (int) $r['COD_RESPONSAVEL'] ?>" <?= ($edit['COD_RESPONSAVEL'] ?? '') == $r['COD_RESPONSAVEL'] ? 'selected' : '' ?>><?= e($r['NOME']) ?></option><?php endforeach; ?></select></label>
+        <label>Responsável<select required name="cod_responsavel"><option value="">Selecione</option><?php foreach ($responsaveis as $r): ?><option value="<?= (int) $r['COD_RESPONSAVEL'] ?>" <?= ($rascunho['cod_responsavel'] ?? $edit['COD_RESPONSAVEL'] ?? '') == $r['COD_RESPONSAVEL'] ? 'selected' : '' ?>><?= e($r['NOME']) ?></option><?php endforeach; ?></select></label>
         <label>Posição<input name="posicao" value="<?= $value('POSICAO', 'Meio-Campo') ?>"></label>
-        <label>Número da camisa<input type="number" name="numero_camisa" min="0" max="99" value="<?= e($edit['NUMERO_CAMISA'] ?? '') ?>"></label>
-        <label>Situação<select name="status"><?php foreach (['ATIVO', 'INATIVO', 'PENDENTE'] as $status): ?><option <?= ($edit['STATUS'] ?? 'ATIVO') === $status ? 'selected' : '' ?>><?= $status ?></option><?php endforeach; ?></select></label>
+        <label class="campo-camisa">Número da camisa
+            <select name="numero_camisa" id="numeroCamisaAluno" aria-describedby="ajudaCamisaAluno">
+                <option value="" <?= $rascunho || $edit === null || $edit['NUMERO_CAMISA'] === null ? 'selected' : '' ?>>Sem número</option>
+                <?php for ($numero = 0; $numero <= 99; $numero++):
+                    $ocupada = isset($camisasOcupadas[$numero]) && (int) $camisasOcupadas[$numero] !== (int) ($edit['COD_ALUNO'] ?? 0);
+                    $selecionada = !$rascunho && $edit && $edit['NUMERO_CAMISA'] !== null && (int) $edit['NUMERO_CAMISA'] === $numero && !$ocupada;
+                ?>
+                    <option value="<?= $numero ?>" <?= $ocupada ? 'disabled' : '' ?> <?= $selecionada ? 'selected' : '' ?>><?= $ocupada ? '🔒 ' . $numero . ' — Camisa indisponível' : $numero . ' — Disponível' ?></option>
+                <?php endfor; ?>
+            </select>
+            <small id="ajudaCamisaAluno" class="ajuda-camisa">🔒 Camisas de outros alunos ativos não podem ser escolhidas.</small>
+        </label>
+        <label>Situação<select name="status"><?php foreach (['ATIVO', 'INATIVO', 'PENDENTE'] as $status): ?><option <?= ($rascunho['status'] ?? $edit['STATUS'] ?? 'ATIVO') === $status ? 'selected' : '' ?>><?= $status ?></option><?php endforeach; ?></select></label>
         <label id="campoTurmaAluno">Turma<select name="cod_turma" id="turmaAluno" required><option value="">Informe a data de nascimento</option></select></label>
         <p id="horarioTurmaAluno" aria-live="polite"></p>
         <p id="criarTurmaAluno" hidden><a href="turmas.php" target="_top">Ir para Turmas e cadastrar uma turma</a></p>
-        <fieldset class="acesso-aluno"><legend>Acesso do aluno</legend><p>Opcional. O aluno poderá entrar com este e-mail e acompanhar seu perfil e criar metas.</p><label>E-mail de acesso<input type="email" name="email_acesso" value="<?= e($edit['EMAIL_ACESSO'] ?? '') ?>" autocomplete="off"></label><label><?= !empty($edit['EMAIL_ACESSO']) ? 'Nova senha (deixe vazia para manter)' : 'Senha inicial' ?><input type="password" name="senha_acesso" minlength="6" autocomplete="new-password" <?= empty($edit['EMAIL_ACESSO']) ? '' : '' ?>></label></fieldset>
+        <fieldset class="acesso-aluno"><legend>Acesso do aluno</legend><p>Opcional. O aluno poderá entrar com este e-mail e acompanhar seu perfil e criar metas.</p><label>E-mail de acesso<input type="email" name="email_acesso" value="<?= e($rascunho['email_acesso'] ?? $edit['EMAIL_ACESSO'] ?? '') ?>" autocomplete="off"></label><label><?= !empty($edit['EMAIL_ACESSO']) ? 'Nova senha (deixe vazia para manter)' : 'Senha inicial' ?><input type="password" name="senha_acesso" minlength="6" autocomplete="new-password" <?= empty($edit['EMAIL_ACESSO']) ? '' : '' ?>></label></fieldset>
         <label>Observações médicas<textarea name="observacoes_medicas"><?= $value('OBSERVACOES_MEDICAS') ?></textarea></label>
         <div><?php actionButton($edit ? 'Salvar alterações' : 'Cadastrar aluno'); ?><?php if ($edit): ?><a href="alunos.php">Cancelar</a><?php endif; ?></div>
     </form>
@@ -491,7 +524,7 @@ $value = function ($field, $default = '') use ($edit) { return e($edit[$field] ?
             const situacao = nascimento.form.elements.status;
             const horario = document.getElementById('horarioTurmaAluno');
             const criarTurma = document.getElementById('criarTurmaAluno');
-            let turmaAnterior = '<?= (int) ($edit['TURMA_ALUNO'] ?? 0) ?>';
+            let turmaAnterior = '<?= (int) ($rascunho['cod_turma'] ?? $edit['TURMA_ALUNO'] ?? 0) ?>';
             const categorias = <?= json_encode($categoriasTurmas, JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
             const [anoAtual, mesAtual, diaAtual] = nascimento.max.split('-').map(Number);
 
